@@ -2,6 +2,9 @@
 
 > 笔记不是存下来的，是长出来的。
 
+![后端测试](https://github.com/xiaoming135133/loom/actions/workflows/ci.yml/badge.svg)
+![提交规范](https://github.com/xiaoming135133/loom/actions/workflows/commitlint.yml/badge.svg)
+
 把课堂板书**持续**织成一张可维护、可修正的知识网。
 
 | 项目 | 内容 |
