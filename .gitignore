@@ -56,6 +56,9 @@ photos/
 raw/
 exports/
 tmp/
+out/
+uploads/
+var/
 *.log
 
 # ---- Office 临时文件 ----
