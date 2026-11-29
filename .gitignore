@@ -71,3 +71,7 @@ outputs/
 # 实在要保留原件，放 Releases 或网盘，不要提交到 git 历史里。
 # *.docx
 # *.pptx
+
+# 本地运行产物（仓库快照、证书）与临时评测输出
+server/var/
+server/out/
