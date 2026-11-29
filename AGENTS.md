@@ -23,26 +23,29 @@ LOOM（脉络）：把课堂板书持续织成一张可维护、可修正的知�
 | `docs/06` | 数据集、指标看板、标注规范 | 有实测数字就往「当前值」里填 |
 | `docs/07` | 仓库本身的待办与匿名自查 | — |
 | `app/` | Android 客户端（Kotlin + Compose） | W2 起才有代码 |
-| `server/` | 云端结构服务（FastAPI） | W2 起才有代码 |
+| `server/` | 云端结构服务：看图、两段式判定、树从内容长出来 | 已能跑，见 `server/README.md` |
 | `datasets/` | 可提交的标注 CSV 与清单 | 照片不进仓库 |
 | `scripts/` | 一次性脚本 | 默认要能"预览"，别一运行就产生副作用 |
 
 ## 命令（当前现状）
 
-目前仓库里**没有可运行的代码**，唯一能跑的是：
+**server 的分类器已经能跑**（W2，只用标准库，离线也能跑测试）。在 `server/` 目录下：
 
 ```powershell
-pwsh -File scripts/create-issues.ps1          # 预览要建哪些 Issue
-pwsh -File scripts/create-issues.ps1 -Apply   # 真的创建
+python -m loom.web                                                      # 网页演示，打开 http://127.0.0.1:8000
+python -m loom.cli --items samples/items.jsonl --dry-run               # 只看提示词，不花钱
+python -m unittest discover -s tests                                   # 不需要密钥
+python -m loom.cli --items samples/items.jsonl --out out/result.csv    # 需要 LLM_API_KEY，见 server/.env.example
+python -m loom.eval --items samples/gaoshu50.jsonl --out out/eval50.csv # 50 题评测
 ```
 
-以下命令**还不存在**，是 W2 起要达到的形态，不要为了"让命令能跑"而凭空搭一套目录结构：
+`python -m loom.web` 起来的就是完整接口服务（`/api/v1/*`，零依赖，带 CORS）。契约见 `server/API.md`。
+
+建 Issue：`pwsh -File scripts/create-issues.ps1`（加 `-Apply` 才真建）。
+
+以下命令**还不存在**，是后续要达到的形态，不要为了"让命令能跑"而凭空搭一套目录结构：
 
 ```bash
-# server（W2 起）
-cd server && python -m venv .venv && .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt && uvicorn main:app --reload
-
 # app（W2 起）
 ./gradlew assembleDebug
 ```
