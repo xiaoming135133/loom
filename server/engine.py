@@ -183,14 +183,27 @@ def _route_candidates(
     return sorted(candidates, key=lambda candidate: candidate["score"], reverse=True)[:7]
 
 
+def content_query(content: dict[str, Any]) -> str:
+    """把一条内容拼成召回用的查询串。"""
+    return " ".join(
+        str(content.get(key) or "")
+        for key in ("title", "summary", "recognized_text", "latex")
+    )
+
+
+def suggest_candidates(
+    content: dict[str, Any],
+    nodes: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """给外部适配器（比如大模型判定）复用：按 §2.3.1 的三路召回挑候选，最多 7 个。"""
+    return _route_candidates(content_query(content), nodes, build_paths(nodes))
+
+
 def judge_alignment(
     content: dict[str, Any],
     nodes: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    query = " ".join(
-        str(content.get(key) or "")
-        for key in ("title", "summary", "recognized_text", "latex")
-    )
+    query = content_query(content)
     paths = build_paths(nodes)
     candidates = _route_candidates(query, nodes, paths)
     best = candidates[0] if candidates else None
