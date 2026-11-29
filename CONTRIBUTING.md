@@ -41,6 +41,18 @@
 
 判断标准很简单：**三个月后你只看这一行，能不能想起改了什么。** 不能就重写。
 
+CI 已经接入：每次 PR 会校验标题，每次合入 main 会校验提交信息，不合规会被挡在门外。本地提交前可以自己先查一条：
+
+```powershell
+python scripts/check_commit.py
+```
+
+想少打几个字，可以在仓库根目录设一次提交模板：
+
+```powershell
+git config commit.template .gitmessage
+```
+
 ## 3. PR：合并前必须自己看一遍 diff
 
 1. 推送后到网页开 PR，标题用和提交一样的格式；
@@ -87,7 +99,7 @@ git push -u origin HEAD                    # 5. 推上去（第一次要 -u）
 | 云端 | ruff + black | 同上 |
 | 文档 | — | 中文用全角标点，行内代码用反引号，表格对齐 |
 
-没有 CI 的阶段，靠 PR 自查这一行兜住：**「本地能跑 / 文档能渲染」** 两条打勾再合并。
+CI 已经接入：每次 PR 会跑后端测试（pytest）并校验提交 / PR 标题。ktlint / detekt / ruff / black 的静态检查暂时仍靠本地自查，等 W2 起 `app/` 代码落地后再接进 CI。
 
 ## 9. 什么时候必须改文档
 

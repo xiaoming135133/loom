@@ -27,6 +27,7 @@ LOOM（脉络）：把课堂板书持续织成一张可维护、可修正的知�
 | `web/` | 网页整理台（原生 HTML/CSS/ES Modules） | 由 FastAPI 同域托管，无前端构建步骤 |
 | `datasets/` | 可提交的标注 CSV 与清单 | 照片不进仓库 |
 | `scripts/` | 一次性脚本 | 默认要能"预览"，别一运行就产生副作用 |
+| `.github/` | PR/Issue 模板 + GitHub Actions（后端测试、提交校验） | workflow 改动需人确认 |
 
 ## 命令（当前现状）
 
