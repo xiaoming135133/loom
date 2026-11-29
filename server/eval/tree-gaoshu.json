@@ -1,0 +1,373 @@
+{
+  "nodes": [
+    {
+      "id": "course-gaoshu",
+      "parent_id": null,
+      "title": "高数（上册）· 评测对照树",
+      "summary": "评测对照树：高数上册 5 章 35 个知识点",
+      "content": "",
+      "latex": "",
+      "node_type": "course"
+    },
+    {
+      "id": "ch1",
+      "parent_id": "course-gaoshu",
+      "title": "第一章 函数与极限",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "chapter"
+    },
+    {
+      "id": "ch1.1",
+      "parent_id": "ch1",
+      "title": "1.1 函数的概念与性质",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch1.2",
+      "parent_id": "ch1",
+      "title": "1.2 数列的极限",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch1.3",
+      "parent_id": "ch1",
+      "title": "1.3 函数的极限",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch1.4",
+      "parent_id": "ch1",
+      "title": "1.4 无穷小与无穷大",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch1.5",
+      "parent_id": "ch1",
+      "title": "1.5 极限运算法则",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch1.6",
+      "parent_id": "ch1",
+      "title": "1.6 极限存在准则与两个重要极限",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch1.7",
+      "parent_id": "ch1",
+      "title": "1.7 无穷小的比较与等价无穷小",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch1.8",
+      "parent_id": "ch1",
+      "title": "1.8 函数的连续性与间断点",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch1.9",
+      "parent_id": "ch1",
+      "title": "1.9 闭区间上连续函数的性质",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch2",
+      "parent_id": "course-gaoshu",
+      "title": "第二章 导数与微分",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "chapter"
+    },
+    {
+      "id": "ch2.1",
+      "parent_id": "ch2",
+      "title": "2.1 导数的定义与几何意义",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch2.2",
+      "parent_id": "ch2",
+      "title": "2.2 求导法则（四则、复合、反函数）",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch2.3",
+      "parent_id": "ch2",
+      "title": "2.3 高阶导数",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch2.4",
+      "parent_id": "ch2",
+      "title": "2.4 隐函数与参数方程求导",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch2.5",
+      "parent_id": "ch2",
+      "title": "2.5 函数的微分",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3",
+      "parent_id": "course-gaoshu",
+      "title": "第三章 微分中值定理与导数的应用",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "chapter"
+    },
+    {
+      "id": "ch3.1",
+      "parent_id": "ch3",
+      "title": "3.1 罗尔定理",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.2",
+      "parent_id": "ch3",
+      "title": "3.2 拉格朗日中值定理",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.3",
+      "parent_id": "ch3",
+      "title": "3.3 柯西中值定理",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.4",
+      "parent_id": "ch3",
+      "title": "3.4 洛必达法则",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.5",
+      "parent_id": "ch3",
+      "title": "3.5 泰勒公式",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.6",
+      "parent_id": "ch3",
+      "title": "3.6 函数的单调性与极值",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.7",
+      "parent_id": "ch3",
+      "title": "3.7 最大值与最小值问题",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.8",
+      "parent_id": "ch3",
+      "title": "3.8 曲线的凹凸性与拐点",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.9",
+      "parent_id": "ch3",
+      "title": "3.9 函数图形的描绘与渐近线",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch3.10",
+      "parent_id": "ch3",
+      "title": "3.10 曲率",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch4",
+      "parent_id": "course-gaoshu",
+      "title": "第四章 不定积分",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "chapter"
+    },
+    {
+      "id": "ch4.1",
+      "parent_id": "ch4",
+      "title": "4.1 原函数与不定积分的概念",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch4.2",
+      "parent_id": "ch4",
+      "title": "4.2 基本积分表",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch4.3",
+      "parent_id": "ch4",
+      "title": "4.3 第一类换元法（凑微分）",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch4.4",
+      "parent_id": "ch4",
+      "title": "4.4 第二类换元法",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch4.5",
+      "parent_id": "ch4",
+      "title": "4.5 分部积分法",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch4.6",
+      "parent_id": "ch4",
+      "title": "4.6 有理函数的积分",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch5",
+      "parent_id": "course-gaoshu",
+      "title": "第五章 定积分",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "chapter"
+    },
+    {
+      "id": "ch5.1",
+      "parent_id": "ch5",
+      "title": "5.1 定积分的概念与性质",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch5.2",
+      "parent_id": "ch5",
+      "title": "5.2 微积分基本公式",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch5.3",
+      "parent_id": "ch5",
+      "title": "5.3 定积分的换元法与分部积分",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch5.4",
+      "parent_id": "ch5",
+      "title": "5.4 反常积分",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    },
+    {
+      "id": "ch5.5",
+      "parent_id": "ch5",
+      "title": "5.5 定积分的几何应用（面积与体积）",
+      "summary": "",
+      "content": "",
+      "latex": "",
+      "node_type": "knowledge"
+    }
+  ]
+}
