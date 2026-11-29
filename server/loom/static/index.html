@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOOM · 知识点仓库</title>
+<style>
+  :root { --line:#e2e2e2; --muted:#777; --accent:#2f6f4f; --warn:#8a6100; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 16px 64px; font:15px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; color:#222; }
+  main { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+  .stats { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .stats b { color:#222; font-weight:600; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:18px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:6px; }
+  input[type=file] { margin-bottom:12px; }
+  textarea { width:100%; min-height:56px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; resize:vertical; }
+  button { padding:9px 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button.ghost { background:#fff; color:#666; border:1px solid var(--line); font-size:13px; padding:5px 12px; }
+  button:disabled { opacity:.5; cursor: default; }
+  #status { margin-top:12px; font-size:14px; color:var(--muted); min-height:20px; }
+  #status.err { color:#b00020; }
+  .result { border-left:3px solid var(--accent); padding-left:12px; font-size:14px; }
+  .result b { font-size:15px; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; margin-left:6px; }
+  .auto { background:#e6f4ec; color:#1c6b42; }
+  .confirm { background:#fdf3d7; color:var(--warn); }
+  .inbox { background:#eee; color:#555; }
+  .grew { margin-top:8px; padding:8px 10px; background:#f2f8f4; border-radius:8px; font-size:13px; color:#1c6b42; }
+  h2 { font-size:16px; margin:28px 0 10px; }
+  .chapter-title { font-weight:600; font-size:15px; margin:16px 0 6px; }
+  .point { margin:0 0 8px 12px; border-left:2px solid var(--line); padding-left:10px; }
+  .point-title { font-size:13px; color:var(--muted); margin-bottom:6px; }
+  .item { display:flex; gap:10px; padding:6px 0; border-bottom:1px dashed var(--line); }
+  .item:last-child { border-bottom:0; }
+  .item img { width:64px; height:64px; object-fit:cover; border-radius:6px; border:1px solid var(--line); flex:none; }
+  .item .content { font-size:14px; word-break:break-word; }
+  .item .meta { font-size:12px; color:var(--muted); margin-top:2px; }
+  .empty { color:var(--muted); font-size:14px; border:1px dashed var(--line); border-radius:10px; padding:20px; text-align:center; }
+  footer { margin-top:36px; text-align:right; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LOOM · 知识点仓库</h1>
+  <div class="sub">仓库一开始是空的。传一条内容进来，它先判该进哪一章、再判哪一节；这一节还不存在，就当场长出来。</div>
+  <div class="stats" id="stats">加载中…</div>
+
+  <div class="card">
+    <label for="file">照片（可选，但推荐）</label>
+    <input type="file" id="file" accept="image/*">
+    <label for="text">或者直接写一句这页讲什么（图看不清时用；填了就不读图）</label>
+    <textarea id="text" placeholder="例如：用拉格朗日中值定理证明 |sin a - sin b| ≤ |a - b|"></textarea>
+    <button id="go">上传并归类</button>
+    <div id="status"></div>
+  </div>
+
+  <div class="card" id="last" style="display:none">
+    <div class="result" id="lastBody"></div>
+    <div class="grew" id="lastGrew" style="display:none"></div>
+  </div>
+
+  <h2 id="repoTitle">仓库</h2>
+  <div id="repo"><div class="empty">还是空的。上面传第一条，它就会长出第一章。</div></div>
+
+  <footer><button class="ghost" id="reset">清空仓库重来</button></footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const BADGE = { auto: "自动归入", confirm: "待你确认", inbox: "未归类箱" };
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function setStatus(text, isError) {
+  const box = $("status");
+  box.textContent = text || "";
+  box.className = isError ? "err" : "";
+}
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json().catch(() => ({ ok: false, error: { message: "返回不是 JSON" } }));
+  if (!body.ok) throw new Error((body.error && body.error.message) || "请求失败");
+  return body.data;
+}
+
+function renderItem(item) {
+  const row = el("div", "item");
+  if (item.image) {
+    const img = document.createElement("img");
+    img.src = item.image;
+    img.alt = "原图";
+    row.append(img);
+  }
+  const body = el("div", "body");
+  body.append(el("div", "content", item.content));
+  body.append(el("div", "meta",
+    (BADGE[item.action] || item.action) + "　" + Number(item.confidence).toFixed(2) + "　" + item.created_at));
+  if (item.latex) body.append(el("div", "meta", item.latex));
+  row.append(body);
+  return row;
+}
+
+function renderTree(view) {
+  const root = $("repo");
+  root.replaceChildren();
+  const c = view.counts;
+  $("stats").replaceChildren();
+  $("stats").append(
+    el("span", null, view.course + " · "),
+    el("b", null, c.chapters + " 章"),
+    el("span", null, " / "),
+    el("b", null, c.sections + " 节"),
+    el("span", null, " · 已归入 " + c.items + " 条（" + c.links + " 处挂载） · 未归类 " + c.inbox + " 条")
+  );
+  $("repoTitle").textContent = "仓库";
+
+  const hasContent = view.chapters.some((ch) => ch.sections.some((s) => s.items.length));
+  if (!hasContent && !view.inbox.length) {
+    root.append(el("div", "empty", "还是空的。上面传第一条，它就会长出第一章。"));
+    return;
+  }
+
+  for (const chapter of view.chapters) {
+    const filled = chapter.sections.filter((s) => s.items.length);
+    if (!filled.length) continue;
+    const block = el("div");
+    block.append(el("div", "chapter-title", chapter.title));
+    for (const section of filled) {
+      const wrap = el("div", "point");
+      wrap.append(el("div", "point-title", section.title + "（" + section.items.length + "）"));
+      section.items.forEach((item) => wrap.append(renderItem(item)));
+      block.append(wrap);
+    }
+    root.append(block);
+  }
+
+  if (view.inbox.length) {
+    const block = el("div");
+    block.append(el("div", "chapter-title", "未归类箱（" + view.inbox.length + "）"));
+    view.inbox.forEach((item) => block.append(renderItem(item)));
+    root.append(block);
+  }
+}
+
+async function loadTree() {
+  try {
+    renderTree(await api("/api/v1/tree"));
+  } catch (err) {
+    setStatus(String(err.message || err), true);
+  }
+}
+
+function readAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+$("go").addEventListener("click", async () => {
+  const file = $("file").files[0];
+  const text = $("text").value.trim();
+  if (!file && !text) { setStatus("先选一张照片，或者写一句内容。", true); return; }
+
+  $("go").disabled = true;
+  setStatus(file ? "读图并归类中，大概 8–15 秒…" : "归类中…", false);
+  try {
+    const payload = { text, filename: file ? file.name : "" };
+    if (file) payload.data = await readAsBase64(file);
+
+    const data = await api("/api/v1/items", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const cls = data.classification;
+    const places = data.item.links || [];
+    const box = $("lastBody");
+    box.replaceChildren();
+    const head = el("div");
+    head.append(el("b", null, places.map((p) => p.section_title).join("  ＋  ") || cls.relation));
+    head.append(el("span", "badge " + cls.action, BADGE[cls.action] || cls.action));
+    box.append(head);
+    if (places.length) {
+      for (const p of places) box.append(el("div", null, "→ " + p.chapter_title + " / " + p.section_title));
+    } else {
+      box.append(el("div", null, "没挂到任何知识点，进未归类箱了。"));
+    }
+    box.append(el("div", null, "判断：" + cls.relation + "　置信度 " + Number(cls.confidence).toFixed(2) + "　来源：" + data.source));
+    box.append(el("div", null, "理由：" + cls.reason));
+    if (data.item.latex) box.append(el("div", null, "公式：" + data.item.latex));
+
+    const grew = (data.created || []).map((n) => n.kind === "chapter" ? "章「" + n.title + "」" : "节「" + n.title + "」");
+    const grewBox = $("lastGrew");
+    if (grew.length) {
+      grewBox.textContent = "这次树长出了新节点：" + grew.join("、");
+      grewBox.style.display = "block";
+    } else {
+      grewBox.style.display = "none";
+    }
+
+    $("last").style.display = "block";
+    renderTree(data.tree);
+    setStatus("已放进仓库。", false);
+    $("file").value = "";
+    $("text").value = "";
+  } catch (err) {
+    setStatus(String(err.message || err), true);
+  } finally {
+    $("go").disabled = false;
+  }
+});
+
+$("reset").addEventListener("click", async () => {
+  if (!confirm("清空仓库里所有内容和已经长出来的章节？这一步不可撤销。")) return;
+  try {
+    renderTree(await api("/api/v1/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }));
+    $("last").style.display = "none";
+    setStatus("已清空。", false);
+  } catch (err) {
+    setStatus(String(err.message || err), true);
+  }
+});
+
+loadTree();
+</script>
+</body>
+</html>
