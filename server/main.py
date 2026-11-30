@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 try:
     from .database import Database
-    from .demo_data import CROSS_EDGES, NODES, SAMPLES
+    from .demo_data import CROSS_EDGES, DEMO_BOOK, NODES, SAMPLES
     from .engine import build_paths, search_content
     from .providers import (
         OfflineRecognitionProvider,
@@ -30,7 +30,7 @@ try:
     )
 except ImportError:  # 支持在 server/ 目录直接运行 uvicorn main:app
     from database import Database
-    from demo_data import CROSS_EDGES, NODES, SAMPLES
+    from demo_data import CROSS_EDGES, DEMO_BOOK, NODES, SAMPLES
     from engine import build_paths, search_content
     from providers import (
         OfflineRecognitionProvider,
@@ -47,6 +47,11 @@ MAX_TITLE = 80
 MAX_SUMMARY = 1200
 MAX_TEXT = 12_000
 MAX_LATEX = 6000
+MAX_AUTHOR = 80
+MAX_PUBLISHER = 80
+MAX_EDITION = 40
+MAX_ISBN = 32
+EXTENSION_MIME = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
 
 
 def utcnow() -> str:
@@ -109,7 +114,16 @@ class NodeUpdate(BaseModel):
     parent_id: str | None = None
     title: str | None = Field(default=None, max_length=MAX_TITLE)
     summary: str | None = Field(default=None, max_length=MAX_SUMMARY)
+    book_id: str | None = None
     time_to_decide_ms: int = Field(default=0, ge=0, le=86_400_000)
+
+
+class BookUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=MAX_TITLE)
+    author: str | None = Field(default=None, max_length=MAX_AUTHOR)
+    publisher: str | None = Field(default=None, max_length=MAX_PUBLISHER)
+    edition: str | None = Field(default=None, max_length=MAX_EDITION)
+    isbn: str | None = Field(default=None, max_length=MAX_ISBN)
 
 
 def row_to_node(row: sqlite3.Row) -> dict[str, Any]:
@@ -143,6 +157,23 @@ def validate_text(value: str, limit: int, label: str) -> None:
         raise HTTPException(status_code=422, detail=f"{label}超过 {limit} 个字符")
 
 
+def validate_image_bytes(raw: bytes) -> str:
+    """校验上传图片，返回对应扩展名；不合格时抛 413 / 415。"""
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            image.verify()
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.width * image.height > 40_000_000:
+                raise HTTPException(status_code=413, detail="图片像素尺寸过大")
+            image_format = (image.format or "").upper()
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(status_code=415, detail="文件不是可识别的图片") from None
+    extension = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}.get(image_format)
+    if not extension:
+        raise HTTPException(status_code=415, detail="仅支持 PNG、JPEG 或 WebP")
+    return extension
+
+
 def fetch_node(conn: sqlite3.Connection, node_id: str | None) -> sqlite3.Row | None:
     if not node_id:
         return None
@@ -152,9 +183,10 @@ def fetch_node(conn: sqlite3.Connection, node_id: str | None) -> sqlite3.Row | N
 def list_nodes(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = conn.execute(
         """
-        SELECT n.*, COUNT(a.id) AS asset_count
+        SELECT n.*, b.title AS book_title, COUNT(a.id) AS asset_count
         FROM nodes n
         LEFT JOIN assets a ON a.node_id = n.id
+        LEFT JOIN books b ON b.id = n.book_id
         GROUP BY n.id
         ORDER BY n.sort_order, n.title
         """
@@ -164,9 +196,10 @@ def list_nodes(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
 def list_assets(conn: sqlite3.Connection, limit: int | None = None) -> list[dict[str, Any]]:
     sql = """
-        SELECT a.*, n.title AS node_title
+        SELECT a.*, n.title AS node_title, n.book_id AS book_id, b.title AS book_title
         FROM assets a
         LEFT JOIN nodes n ON n.id = a.node_id
+        LEFT JOIN books b ON b.id = n.book_id
         ORDER BY a.created_at DESC
     """
     params: tuple[Any, ...] = ()
@@ -179,9 +212,10 @@ def list_assets(conn: sqlite3.Connection, limit: int | None = None) -> list[dict
 def fetch_asset(conn: sqlite3.Connection, asset_id: str) -> dict[str, Any]:
     row = conn.execute(
         """
-        SELECT a.*, n.title AS node_title
+        SELECT a.*, n.title AS node_title, n.book_id AS book_id, b.title AS book_title
         FROM assets a
         LEFT JOIN nodes n ON n.id = a.node_id
+        LEFT JOIN books b ON b.id = n.book_id
         WHERE a.id = ?
         """,
         (asset_id,),
@@ -189,6 +223,41 @@ def fetch_asset(conn: sqlite3.Connection, asset_id: str) -> dict[str, Any]:
     if not row:
         raise HTTPException(status_code=404, detail="素材不存在")
     return serialize_asset(row)
+
+
+def serialize_book(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
+    book = dict(row)
+    stored_path = book.pop("title_page_path", None)
+    book["title_page_url"] = f"/uploads/{Path(stored_path).name}" if stored_path else None
+    book["trace"] = safe_json(book.pop("trace_json", "{}"), {})
+    return book
+
+
+def list_books(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT b.*,
+               (SELECT COUNT(*) FROM nodes n WHERE n.book_id = b.id) AS node_count
+        FROM books b
+        ORDER BY b.created_at, b.title
+        """
+    ).fetchall()
+    return [serialize_book(row) for row in rows]
+
+
+def fetch_book(conn: sqlite3.Connection, book_id: str) -> dict[str, Any]:
+    row = conn.execute(
+        """
+        SELECT b.*,
+               (SELECT COUNT(*) FROM nodes n WHERE n.book_id = b.id) AS node_count
+        FROM books b
+        WHERE b.id = ?
+        """,
+        (book_id,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="教材不存在")
+    return serialize_book(row)
 
 
 def seed_if_needed(conn: sqlite3.Connection) -> None:
@@ -236,6 +305,35 @@ def seed_if_needed(conn: sqlite3.Connection) -> None:
                     now,
                 ),
             )
+    if conn.execute("SELECT COUNT(*) FROM books").fetchone()[0] == 0:
+        conn.execute(
+            """
+            INSERT INTO books (
+                id, title, author, publisher, edition, isbn,
+                title_page_path, title_page_mime, status, trace_json,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)
+            """,
+            (
+                DEMO_BOOK["id"],
+                DEMO_BOOK["title"],
+                DEMO_BOOK["author"],
+                DEMO_BOOK["publisher"],
+                DEMO_BOOK["edition"],
+                DEMO_BOOK["isbn"],
+                DEMO_BOOK["status"],
+                json.dumps(DEMO_BOOK["trace"], ensure_ascii=False),
+                now,
+                now,
+            ),
+        )
+        demo_node_ids = [
+            node["id"] for node in NODES if node["node_type"] != "course"
+        ]
+        conn.executemany(
+            "UPDATE nodes SET book_id = ? WHERE id = ?",
+            [(DEMO_BOOK["id"], node_id) for node_id in demo_node_ids],
+        )
 
 
 def _insert_node(
@@ -379,6 +477,7 @@ def _revision_correction(revision: dict[str, Any]) -> bool:
 def metrics(conn: sqlite3.Connection) -> dict[str, Any]:
     asset_count = conn.execute("SELECT COUNT(*) FROM assets").fetchone()[0]
     node_count = conn.execute("SELECT COUNT(*) FROM nodes").fetchone()[0]
+    book_count = conn.execute("SELECT COUNT(*) FROM books").fetchone()[0]
     pending_count = conn.execute("SELECT COUNT(*) FROM assets WHERE status = 'pending'").fetchone()[0]
     rows = conn.execute("SELECT * FROM revisions ORDER BY created_at DESC").fetchall()
     revisions = []
@@ -393,6 +492,7 @@ def metrics(conn: sqlite3.Connection) -> dict[str, Any]:
     return {
         "assetCount": asset_count,
         "nodeCount": node_count,
+        "bookCount": book_count,
         "pendingCount": pending_count,
         "revisionCount": len(revisions),
         "decisionCount": len(decisions),
@@ -460,6 +560,7 @@ def create_app(
                 "assets": assets,
                 "pending": pending,
                 "metrics": metrics(conn),
+                "books": list_books(conn),
                 "samples": [
                     {
                         "id": sample["id"],
@@ -475,6 +576,149 @@ def create_app(
                     "detail": "使用内置高数样张与确定性规则；不调用外部 OCR 或大模型。",
                 },
             }
+
+    @app.get("/api/books")
+    def books_index() -> dict[str, Any]:
+        with database.connection() as conn:
+            return {"books": list_books(conn)}
+
+    @app.post("/api/books", status_code=201)
+    async def create_book(
+        title: str = Form(...),
+        author: str = Form(default=""),
+        publisher: str = Form(default=""),
+        edition: str = Form(default=""),
+        isbn: str = Form(default=""),
+        title_page: UploadFile | None = File(default=None),
+    ) -> dict[str, Any]:
+        title = title.strip()
+        if not title:
+            raise HTTPException(status_code=422, detail="书名不能为空")
+        for value, limit, label in (
+            (title, MAX_TITLE, "书名"),
+            (author, MAX_AUTHOR, "作者"),
+            (publisher, MAX_PUBLISHER, "出版社"),
+            (edition, MAX_EDITION, "版次"),
+            (isbn, MAX_ISBN, "ISBN"),
+        ):
+            validate_text(value, limit, label)
+
+        book_id = new_id("book")
+        now = utcnow()
+        stored_name: str | None = None
+        mime: str | None = None
+        status = "registered"
+        trace: dict[str, Any] = {
+            "provider": "manual",
+            "mode": "manual-entry",
+            "message": "手动登记教材信息。",
+        }
+        if title_page is not None and title_page.filename:
+            raw = await title_page.read(settings.max_upload_bytes + 1)
+            if not raw:
+                raise HTTPException(status_code=422, detail="扉页照片为空")
+            if len(raw) > settings.max_upload_bytes:
+                raise HTTPException(status_code=413, detail="图片不能超过 8 MB")
+            extension = validate_image_bytes(raw)
+            stored_name = f"book-{uuid.uuid4().hex}{extension}"
+            (settings.uploads_dir / stored_name).write_bytes(raw)
+            mime = title_page.content_type or EXTENSION_MIME[extension]
+            status = "manual_required"
+            trace = {
+                "provider": "offline",
+                "mode": "manual-required",
+                "message": "扉页照片已保存；离线模式不做 OCR，请人工核对书名、版次与 ISBN。",
+            }
+
+        with database.connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO books (
+                    id, title, author, publisher, edition, isbn,
+                    title_page_path, title_page_mime, status, trace_json,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    book_id,
+                    title,
+                    author.strip(),
+                    publisher.strip(),
+                    edition.strip(),
+                    isbn.strip(),
+                    stored_name,
+                    mime,
+                    status,
+                    json.dumps(trace, ensure_ascii=False),
+                    now,
+                    now,
+                ),
+            )
+            return fetch_book(conn, book_id)
+
+    @app.patch("/api/books/{book_id}")
+    def update_book(book_id: str, payload: BookUpdate) -> dict[str, Any]:
+        updates = payload.model_dump(exclude_none=True)
+        if not updates:
+            raise HTTPException(status_code=422, detail="没有可保存的修改")
+        if "title" in updates:
+            updates["title"] = updates["title"].strip()
+            if not updates["title"]:
+                raise HTTPException(status_code=422, detail="书名不能为空")
+        for key, limit, label in (
+            ("title", MAX_TITLE, "书名"),
+            ("author", MAX_AUTHOR, "作者"),
+            ("publisher", MAX_PUBLISHER, "出版社"),
+            ("edition", MAX_EDITION, "版次"),
+            ("isbn", MAX_ISBN, "ISBN"),
+        ):
+            if key in updates:
+                validate_text(updates[key], limit, label)
+        with database.connection() as conn:
+            fetch_book(conn, book_id)
+            assignments = ", ".join(f"{key} = ?" for key in updates)
+            conn.execute(
+                f"UPDATE books SET {assignments}, updated_at = ? WHERE id = ?",
+                (*updates.values(), utcnow(), book_id),
+            )
+            return fetch_book(conn, book_id)
+
+    @app.post("/api/books/{book_id}/title-page")
+    async def replace_book_title_page(
+        book_id: str,
+        title_page: UploadFile = File(...),
+    ) -> dict[str, Any]:
+        raw = await title_page.read(settings.max_upload_bytes + 1)
+        if not raw:
+            raise HTTPException(status_code=422, detail="扉页照片为空")
+        if len(raw) > settings.max_upload_bytes:
+            raise HTTPException(status_code=413, detail="图片不能超过 8 MB")
+        extension = validate_image_bytes(raw)
+        stored_name = f"book-{uuid.uuid4().hex}{extension}"
+        (settings.uploads_dir / stored_name).write_bytes(raw)
+        with database.connection() as conn:
+            fetch_book(conn, book_id)
+            trace = {
+                "provider": "offline",
+                "mode": "manual-required",
+                "message": "扉页照片已更新；离线模式不做 OCR，请人工核对字段。",
+            }
+            conn.execute(
+                """
+                UPDATE books
+                SET title_page_path = ?, title_page_mime = ?,
+                    status = 'manual_required', trace_json = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    stored_name,
+                    title_page.content_type or EXTENSION_MIME[extension],
+                    json.dumps(trace, ensure_ascii=False),
+                    utcnow(),
+                    book_id,
+                ),
+            )
+            return fetch_book(conn, book_id)
 
     @app.post("/api/assets", status_code=201)
     async def create_asset(
@@ -522,19 +766,7 @@ def create_app(
             raise HTTPException(status_code=422, detail="图片为空")
         if len(raw) > settings.max_upload_bytes:
             raise HTTPException(status_code=413, detail="图片不能超过 8 MB")
-        try:
-            with Image.open(io.BytesIO(raw)) as image:
-                image.verify()
-            with Image.open(io.BytesIO(raw)) as image:
-                if image.width * image.height > 40_000_000:
-                    raise HTTPException(status_code=413, detail="图片像素尺寸过大")
-                image_format = (image.format or "").upper()
-        except (UnidentifiedImageError, OSError):
-            raise HTTPException(status_code=415, detail="文件不是可识别的图片") from None
-        extension_map = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}
-        extension = extension_map.get(image_format)
-        if not extension:
-            raise HTTPException(status_code=415, detail="仅支持 PNG、JPEG 或 WebP")
+        extension = validate_image_bytes(raw)
         upload_name = f"{uuid.uuid4().hex}{extension}"
         (settings.uploads_dir / upload_name).write_bytes(raw)
         original_name = Path(file.filename or f"upload{extension}").name[:180]
@@ -876,6 +1108,12 @@ def create_app(
             if payload.summary is not None:
                 validate_text(payload.summary, MAX_SUMMARY, "节点摘要")
                 updates["summary"] = payload.summary
+            if "book_id" in payload.model_fields_set:
+                if payload.book_id is not None and not conn.execute(
+                    "SELECT 1 FROM books WHERE id = ?", (payload.book_id,)
+                ).fetchone():
+                    raise HTTPException(status_code=422, detail="教材不存在")
+                updates["book_id"] = payload.book_id
             if not updates:
                 raise HTTPException(status_code=422, detail="没有可保存的修改")
             before = {key: node[key] for key in updates}
@@ -884,6 +1122,20 @@ def create_app(
                 f"UPDATE nodes SET {assignments}, updated_at = ? WHERE id = ?",
                 (*updates.values(), utcnow(), node_id),
             )
+            if "book_id" in updates:
+                # 给章节挂教材时，章节下的小节一起跟随，避免书与节对不上。
+                conn.execute(
+                    """
+                    WITH RECURSIVE tree(id) AS (
+                        SELECT id FROM nodes WHERE parent_id = ?
+                        UNION ALL
+                        SELECT n.id FROM nodes n JOIN tree t ON n.parent_id = t.id
+                    )
+                    UPDATE nodes SET book_id = ?, updated_at = ?
+                    WHERE id IN (SELECT id FROM tree)
+                    """,
+                    (node_id, updates["book_id"], utcnow()),
+                )
             linked_asset = conn.execute(
                 "SELECT id FROM assets WHERE node_id = ? ORDER BY created_at LIMIT 1",
                 (node_id,),
@@ -901,13 +1153,31 @@ def create_app(
             return {"node": row_to_node(fetch_node(conn, node_id))}
 
     @app.get("/api/search")
-    def search(q: str = Query(default="", max_length=80)) -> dict[str, Any]:
+    def search(
+        q: str = Query(default="", max_length=80),
+        book_id: str | None = Query(default=None, max_length=80),
+    ) -> dict[str, Any]:
         query = q.strip()
         if not query:
             return {"query": query, "results": []}
         with database.connection() as conn:
             nodes = list_nodes(conn)
             assets = list_assets(conn)
+            if book_id:
+                by_id = {node["id"]: node for node in nodes}
+                keep = {
+                    node["id"] for node in nodes if node.get("book_id") == book_id
+                }
+                for node_id in list(keep):
+                    current = by_id.get(node_id)
+                    while current and current.get("parent_id"):
+                        keep.add(current["parent_id"])
+                        current = by_id.get(current["parent_id"])
+                nodes = [node for node in nodes if node["id"] in keep]
+                allowed = {node["id"] for node in nodes}
+                assets = [
+                    asset for asset in assets if asset.get("node_id") in allowed
+                ]
             return {"query": query, "results": search_content(query, nodes, assets, limit=5)}
 
     @app.get("/api/graph")

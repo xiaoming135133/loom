@@ -9,6 +9,21 @@ from typing import Iterator
 SCHEMA = """
 PRAGMA foreign_keys = ON;
 
+CREATE TABLE IF NOT EXISTS books (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    publisher TEXT NOT NULL DEFAULT '',
+    edition TEXT NOT NULL DEFAULT '',
+    isbn TEXT NOT NULL DEFAULT '',
+    title_page_path TEXT,
+    title_page_mime TEXT,
+    status TEXT NOT NULL CHECK (status IN ('registered', 'manual_required')) DEFAULT 'registered',
+    trace_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS nodes (
     id TEXT PRIMARY KEY,
     parent_id TEXT REFERENCES nodes(id) ON DELETE SET NULL,
@@ -20,6 +35,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     mastery REAL NOT NULL DEFAULT 0.0,
     sort_order INTEGER NOT NULL DEFAULT 0,
     source_asset_id TEXT,
+    book_id TEXT REFERENCES books(id) ON DELETE SET NULL,
     auto_created INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -99,6 +115,17 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as conn:
             conn.executescript(SCHEMA)
+            self._migrate(conn)
+
+    @staticmethod
+    def _migrate(conn: sqlite3.Connection) -> None:
+        """给旧库补上教材关联列；新库建表时已包含该列。"""
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(nodes)")}
+        if "book_id" not in columns:
+            conn.execute(
+                "ALTER TABLE nodes ADD COLUMN book_id TEXT REFERENCES books(id) ON DELETE SET NULL"
+            )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_nodes_book ON nodes(book_id)")
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
