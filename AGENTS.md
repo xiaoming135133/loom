@@ -39,6 +39,8 @@ python -m venv .venv
 pip install -r server\requirements-dev.txt
 pwsh -File scripts/run-web.ps1
 python -m pytest -c server/pytest.ini
+python -m server.eval                    # 50 题对齐评测（大模型 vs 离线规则）
+python server/tests/test_llm_judge.py    # 判定器单测，不需要 pytest、不需要网络
 ```
 
 以下命令仍未落地：

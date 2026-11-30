@@ -74,3 +74,18 @@ class OfflineRelationJudge:
 
     def judge(self, content: dict[str, Any], nodes: list[dict[str, Any]]) -> dict[str, Any]:
         return judge_alignment(content, nodes)
+
+
+def default_relation_judge() -> RelationJudge:
+    """按环境自动选判定器：配了 `LLM_API_KEY` 就用大模型，否则用离线规则。
+
+    `create_app` 不传 `relation_judge` 时走这里，所以配了密钥就自动生效；
+    没配就退回离线规则——没网、没密钥的演示一样能跑。
+    """
+    try:
+        from .llm_judge import LLMJudge
+    except ImportError:  # 支持在 server/ 目录直接运行
+        from llm_judge import LLMJudge
+
+    judge = LLMJudge()
+    return judge if judge.available else OfflineRelationJudge()

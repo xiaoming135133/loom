@@ -31,6 +31,48 @@ uvicorn server.main:app --reload --host 127.0.0.1 --port 8765
 
 密钥一律读环境变量：`OCR_API_KEY` / `LLM_API_KEY` 之类，**不要写进代码，也不要提交 `.env`**。
 
+## 判定器：离线规则 / 真实大模型
+
+`providers.RelationJudge` 是判定接口，现在有两种实现：
+
+| 实现 | 什么时候用 | 50 题命中 | 50 题章节命中 | 平均耗时 |
+| --- | --- | --- | --- | --- |
+| `OfflineRelationJudge` | 没配密钥、没网、演示兜底 | 38% | 82% | 9 ms |
+| `LLMJudge` | 配了 `LLM_API_KEY` 自动启用 | **70%** | **92%** | 3.8 s |
+
+- 用哪个由 `providers.default_relation_judge()` 自动决定，`create_app` 不用传参。
+- 大模型调用失败会自动退回离线规则，原因写在返回的 `fallbackReason` 里——网页不会因此打不开。
+- 三路候选召回仍由 `engine.suggest_candidates()` 提供，只把「关系判定」这一步交给模型
+  （docs/02 §2.3.1 的第 ② 步）。
+- 只用标准库 `urllib`，不引 requests / openai SDK。
+
+开启大模型：
+
+```powershell
+Copy-Item server\.env.example server\.env
+# 填 LLM_API_KEY，然后照常 pwsh -File scripts/run-web.ps1
+```
+
+> 判定质量的两个已知问题：`扩展` 会新建子节点，容易被滥用（提示词里已明令只在新概念时使用）；
+> 「两个候选分数接近」时会判待定，但在 50 题上几乎不触发。
+
+## 评测（50 题）
+
+```powershell
+python -m server.eval                    # 大模型 + 离线规则 各跑一遍，出对比
+python -m server.eval --judge llm
+python -m server.eval --judge offline     # 不需要密钥
+```
+
+固定对照树 `server/eval/tree-gaoshu.json`（5 章 35 个知识点）+ 50 道大一上高数题
+（`server/eval/gaoshu50.jsonl`，每条带 `gold`）。
+
+**gold 是单人标注**，不是 docs/06 §4.2 要求的双人独立标注，所以这组数字只能当预检，
+不要填进 docs/06 的「当前值」。
+
+对照树里的节点摘要都是空的，候选召回只能靠标题——真实使用时节点带摘要，召回会更强，
+所以线上的命中率应当高于这里的 70%。
+
 ## 当前实现
 
 - SQLite 四张表：`assets`、`nodes`、`edges`、`revisions`。

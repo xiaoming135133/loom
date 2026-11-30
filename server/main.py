@@ -24,9 +24,9 @@ try:
     from .engine import build_paths, search_content
     from .providers import (
         OfflineRecognitionProvider,
-        OfflineRelationJudge,
         RecognitionProvider,
         RelationJudge,
+        default_relation_judge,
     )
 except ImportError:  # 支持在 server/ 目录直接运行 uvicorn main:app
     from database import Database
@@ -34,9 +34,9 @@ except ImportError:  # 支持在 server/ 目录直接运行 uvicorn main:app
     from engine import build_paths, search_content
     from providers import (
         OfflineRecognitionProvider,
-        OfflineRelationJudge,
         RecognitionProvider,
         RelationJudge,
+        default_relation_judge,
     )
 
 
@@ -411,7 +411,7 @@ def create_app(
     settings.uploads_dir.mkdir(parents=True, exist_ok=True)
     database = Database(settings.database_path)
     active_recognizer = recognizer or OfflineRecognitionProvider()
-    active_judge = relation_judge or OfflineRelationJudge()
+    active_judge = relation_judge or default_relation_judge()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
