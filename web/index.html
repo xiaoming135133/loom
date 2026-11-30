@@ -26,6 +26,7 @@
 
     <nav class="main-tabs" aria-label="主要视图">
       <button class="tab active" type="button" data-view="workspace">整理台</button>
+      <button class="tab" type="button" data-view="books">教材</button>
       <button class="tab" type="button" data-view="graph">关系图</button>
       <button class="tab" type="button" data-view="revisions">修订</button>
     </nav>
@@ -43,6 +44,12 @@
         <span class="mode-dot"></span>
         离线演示
       </span>
+      <button class="icon-button mobile-books-button" id="mobileBooksButton" type="button" title="教材扉页" aria-label="教材扉页">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 4.5h11.5A2.5 2.5 0 0 1 19 7v13H7.5A2.5 2.5 0 0 1 5 17.5v-13Z"></path>
+          <path d="M5 17.5A2.5 2.5 0 0 1 7.5 15H19"></path>
+        </svg>
+      </button>
       <button class="icon-button" id="pendingButton" type="button" title="打开未归类箱" aria-label="未归类箱">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 7.5h16l-1.4 11H5.4L4 7.5Z"></path>
@@ -186,6 +193,66 @@
         </div>
       </section>
 
+      <section id="booksView" class="view-section books-view" hidden>
+        <div class="view-heading books-heading">
+          <div>
+            <span class="eyebrow">TEXTBOOK REGISTRY</span>
+            <h1>先把书认准，<br>章节才对得上。</h1>
+            <p>拍一张扉页留档，登记书名、版次和 ISBN。离线模式不会假装自动识别，字段由你核对。</p>
+          </div>
+        </div>
+        <div class="books-grid">
+          <form id="bookForm" class="book-form paper-card">
+            <div class="card-topline">
+              <span>登记教材</span>
+              <span>扉页照片只存本机</span>
+            </div>
+            <label class="book-capture" for="bookTitlePageInput">
+              <img id="bookPreview" alt="扉页预览" hidden>
+              <span class="book-capture-empty" id="bookCaptureEmpty">
+                <strong>拍一张扉页</strong>
+                <small>书名 · 作者 · 出版社 · 版次 · ISBN</small>
+              </span>
+              <input id="bookTitlePageInput" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" hidden>
+            </label>
+            <div class="book-form-fields">
+              <label class="field">
+                <span>书名 <small>必填</small></span>
+                <input id="bookTitleInput" type="text" maxlength="80" required placeholder="例如：高等数学（第七版）上册">
+              </label>
+              <label class="field">
+                <span>作者 / 编者</span>
+                <input id="bookAuthorInput" type="text" maxlength="80" placeholder="例如：同济大学数学系">
+              </label>
+              <label class="field">
+                <span>出版社</span>
+                <input id="bookPublisherInput" type="text" maxlength="80" placeholder="例如：高等教育出版社">
+              </label>
+              <label class="field">
+                <span>版次</span>
+                <input id="bookEditionInput" type="text" maxlength="40" placeholder="例如：第7版">
+              </label>
+              <label class="field">
+                <span>ISBN</span>
+                <input id="bookIsbnInput" type="text" maxlength="32" placeholder="9787040396638">
+              </label>
+            </div>
+            <p class="book-offline-note">离线模式只保存扉页照片，不自动读字；接真实 OCR 后会回填这些字段。</p>
+            <button class="primary-button full" type="submit" id="bookSubmitButton">登记这本教材</button>
+          </form>
+          <div class="book-list-wrap">
+            <div class="section-heading book-list-heading">
+              <div>
+                <span class="eyebrow">SHELF</span>
+                <h2>我的教材</h2>
+              </div>
+              <span id="bookCountLabel" class="book-count">0 本</span>
+            </div>
+            <div id="bookList" class="book-list"></div>
+          </div>
+        </div>
+      </section>
+
       <section id="graphView" class="view-section graph-view" hidden>
         <div class="view-heading">
           <div>
@@ -216,6 +283,9 @@
             <path d="m16 16 4.2 4.2"></path>
           </svg>
           <input id="searchPageInput" type="search" maxlength="80" placeholder="试试「洛必达」「ε-δ」或「无穷级数」">
+          <select id="searchBookFilter" class="search-book-filter" aria-label="按教材筛选">
+            <option value="">全部教材</option>
+          </select>
           <button id="searchPageButton" type="button">检索</button>
         </div>
         <div id="searchResults" class="search-results">

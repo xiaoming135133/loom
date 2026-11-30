@@ -6,6 +6,7 @@ const state = {
   assets: [],
   pending: [],
   samples: [],
+  books: [],
   metrics: {},
   selectedAssetId: null,
   selectedNodeId: null,
@@ -123,6 +124,7 @@ function applyBootstrap(data) {
   state.assets = data.assets || [];
   state.pending = data.pending || [];
   state.samples = data.samples || [];
+  state.books = data.books || [];
   state.metrics = data.metrics || {};
 
   if (!state.expanded.size) {
@@ -139,6 +141,7 @@ async function loadBootstrap() {
   renderTree();
   renderMetrics();
   renderPending();
+  renderBooks();
   if (!state.suggestion) renderContext();
 }
 
@@ -152,6 +155,7 @@ function setView(view) {
   $("#graphView").hidden = true;
   $("#searchView").hidden = true;
   $("#revisionsView").hidden = true;
+  $("#booksView").hidden = true;
 
   if (view === "graph") {
     $("#graphView").hidden = false;
@@ -161,6 +165,12 @@ function setView(view) {
     loadRevisions();
   } else if (view === "search") {
     $("#searchView").hidden = false;
+  } else if (view === "books") {
+    $("#booksView").hidden = false;
+    renderBooks();
+    if (window.matchMedia("(max-width: 780px)").matches) {
+      $("#booksView").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   } else if (state.selectedAssetId) {
     $("#reviewView").hidden = false;
   } else {
@@ -182,6 +192,144 @@ function renderSamples() {
       `,
     )
     .join("");
+}
+
+function bookStatusLabel(status) {
+  return status === "manual_required" ? "扉页待核对" : "已登记";
+}
+
+function renderBookFilter() {
+  const select = $("#searchBookFilter");
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML =
+    `<option value="">全部教材</option>` +
+    (state.books || [])
+      .map((book) => `<option value="${escapeHtml(book.id)}">${escapeHtml(book.title)}</option>`)
+      .join("");
+  if ([...select.options].some((option) => option.value === current)) {
+    select.value = current;
+  }
+}
+
+function renderBooks() {
+  renderBookFilter();
+  const books = state.books || [];
+  const countLabel = $("#bookCountLabel");
+  if (countLabel) countLabel.textContent = `${books.length} 本`;
+  const list = $("#bookList");
+  if (!list) return;
+  if (!books.length) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <span class="empty-mark">▤</span>
+        <strong>还没有登记教材</strong>
+        <p>先拍一张扉页，或者只填书名也能登记。</p>
+      </div>
+    `;
+    return;
+  }
+  const chapters = state.nodes.filter((node) => node.node_type === "chapter");
+  list.innerHTML = books
+    .map((book) => {
+      const bound = state.nodes.filter((node) => node.book_id === book.id);
+      const chapterBindings = bound.filter((node) => node.node_type === "chapter");
+      const subNodeCount = bound.length - chapterBindings.length;
+      const meta = [book.author, book.publisher, book.edition].filter(Boolean);
+      const thumb = book.title_page_url
+        ? `<img src="${escapeHtml(book.title_page_url)}" alt="${escapeHtml(book.title)} 扉页">`
+        : `<span class="book-thumb-empty">扉页</span>`;
+      return `
+        <article class="book-card" data-book-id="${escapeHtml(book.id)}">
+          <div class="book-cover">${thumb}</div>
+          <div class="book-body">
+            <div class="book-title-row">
+              <strong>${escapeHtml(book.title)}</strong>
+              <span class="book-status">${bookStatusLabel(book.status)}</span>
+            </div>
+            <p class="book-meta">${meta.length ? meta.map(escapeHtml).join(" · ") : "未填写作者与出版信息"}</p>
+            ${book.isbn ? `<p class="book-isbn">ISBN ${escapeHtml(book.isbn)}</p>` : ""}
+            <div class="book-bindings">
+              ${
+                chapterBindings.length
+                  ? chapterBindings
+                      .map(
+                        (node) => `<span class="book-binding">${escapeHtml(node.title)}<button type="button" data-unbind-node="${escapeHtml(node.id)}" aria-label="取消关联">×</button></span>`,
+                      )
+                      .join("") +
+                    (subNodeCount
+                      ? `<span class="book-binding count">+ ${subNodeCount} 个小节</span>`
+                      : "")
+                  : `<span class="book-binding empty">还没有关联章节</span>`
+              }
+            </div>
+            <div class="book-bind-row">
+              <select data-book-bind-select="${escapeHtml(book.id)}" aria-label="选择要关联的章节">
+                <option value="">选择章节…</option>
+                ${chapters
+                  .map(
+                    (node) => `<option value="${escapeHtml(node.id)}">${escapeHtml(node.title)}</option>`,
+                  )
+                  .join("")}
+              </select>
+              <button class="secondary-button" type="button" data-bind-book="${escapeHtml(book.id)}">关联</button>
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
+}
+
+async function createBook(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const title = $("#bookTitleInput").value.trim();
+  if (!title) {
+    showToast("书名不能为空", "error");
+    return;
+  }
+  try {
+    showLoading("正在登记这本教材…");
+    const body = new FormData();
+    body.append("title", title);
+    body.append("author", $("#bookAuthorInput").value.trim());
+    body.append("publisher", $("#bookPublisherInput").value.trim());
+    body.append("edition", $("#bookEditionInput").value.trim());
+    body.append("isbn", $("#bookIsbnInput").value.trim());
+    const file = $("#bookTitlePageInput").files?.[0];
+    if (file) body.append("title_page", file);
+    const book = await api("/api/books", { method: "POST", body });
+    form.reset();
+    $("#bookPreview").hidden = true;
+    $("#bookPreview").removeAttribute("src");
+    $("#bookCaptureEmpty").hidden = false;
+    await loadBootstrap();
+    renderBooks();
+    showToast(
+      book.status === "manual_required"
+        ? `已登记《${book.title}》，扉页照片只存在本机`
+        : `已登记《${book.title}》`,
+    );
+  } catch (error) {
+    showToast(error.message, "error");
+  } finally {
+    hideLoading();
+  }
+}
+
+async function bindNodeToBook(nodeId, bookId) {
+  try {
+    await api(`/api/nodes/${encodeURIComponent(nodeId)}`, {
+      method: "PATCH",
+      body: { book_id: bookId || null },
+    });
+    await loadBootstrap();
+    renderBooks();
+    showToast(bookId ? "已把这个章节和小节关联到教材" : "已取消教材关联");
+  } catch (error) {
+    showToast(error.message, "error");
+  }
 }
 
 function nodesByParent() {
@@ -704,21 +852,23 @@ async function search(query) {
     setView("search");
     $("#searchInput").value = clean;
     $("#searchPageInput").value = clean;
-    const result = await api(`/api/search?q=${encodeURIComponent(clean)}`);
-    renderSearchResults(result.query, result.results);
+    const bookId = $("#searchBookFilter")?.value || "";
+    const suffix = bookId ? `&book_id=${encodeURIComponent(bookId)}` : "";
+    const result = await api(`/api/search?q=${encodeURIComponent(clean)}${suffix}`);
+    renderSearchResults(result.query, result.results, bookId);
   } catch (error) {
     showToast(error.message, "error");
   }
 }
 
-function renderSearchResults(query, results) {
+function renderSearchResults(query, results, bookId = "") {
   const container = $("#searchResults");
   if (!results.length) {
     container.innerHTML = `
       <div class="empty-state">
         <span class="empty-mark">∅</span>
         <strong>还没有能接住「${escapeHtml(query)}」的内容</strong>
-        <p>先载入一张相关样张，再回来试一次。</p>
+        <p>${bookId ? "这本教材下还没有相关内容，换个关键词或切回全部教材。" : "先载入一张相关样张，再回来试一次。"}</p>
       </div>
     `;
     return;
@@ -730,6 +880,7 @@ function renderSearchResults(query, results) {
           <span class="result-index">0${index + 1}</span>
           <div class="result-copy">
             <strong>${escapeHtml(result.title)}</strong>
+            ${result.bookTitle ? `<span class="result-book">${escapeHtml(result.bookTitle)}</span>` : ""}
             <span class="result-path">${escapeHtml(result.path)}</span>
             <div class="result-reasons">
               ${result.reasons.map((reason) => `<span>${escapeHtml(reason)}</span>`).join("")}
@@ -1056,6 +1207,40 @@ function bindEvents() {
   });
   $("#batchRelation").addEventListener("change", renderBatchTargets);
   $("#batchForm").addEventListener("submit", submitBatchDecision);
+
+  $("#bookForm").addEventListener("submit", createBook);
+  $("#mobileBooksButton").addEventListener("click", () => setView("books"));
+  $("#bookTitlePageInput").addEventListener("change", (event) => {
+    const file = event.target.files?.[0];
+    const preview = $("#bookPreview");
+    if (!file) {
+      preview.hidden = true;
+      $("#bookCaptureEmpty").hidden = false;
+      return;
+    }
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+    $("#bookCaptureEmpty").hidden = true;
+  });
+  $("#bookList").addEventListener("click", (event) => {
+    const unbind = event.target.closest("[data-unbind-node]");
+    if (unbind) {
+      bindNodeToBook(unbind.dataset.unbindNode, null);
+      return;
+    }
+    const button = event.target.closest("[data-bind-book]");
+    if (!button) return;
+    const bookId = button.dataset.bindBook;
+    const select = $$("[data-book-bind-select]").find(
+      (item) => item.dataset.bookBindSelect === bookId,
+    );
+    const nodeId = select?.value;
+    if (!nodeId) {
+      showToast("先选一个章节", "error");
+      return;
+    }
+    bindNodeToBook(nodeId, bookId);
+  });
 
   $("#searchForm").addEventListener("submit", (event) => {
     event.preventDefault();

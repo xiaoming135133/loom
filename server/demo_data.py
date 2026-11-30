@@ -3,6 +3,22 @@ from __future__ import annotations
 from typing import Any
 
 
+DEMO_BOOK: dict[str, Any] = {
+    "id": "book-demo-calculus",
+    "title": "高等数学（第七版）上册",
+    "author": "同济大学数学系",
+    "publisher": "高等教育出版社",
+    "edition": "第7版",
+    "isbn": "9787040396638",
+    "status": "registered",
+    "trace": {
+        "provider": "seed",
+        "mode": "demo",
+        "message": "内置示范教材，仅用于离线样张演示；请以你自己的教材为准。",
+    },
+}
+
+
 NODES: list[dict[str, Any]] = [
     {
         "id": "course-math",

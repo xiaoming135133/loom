@@ -130,7 +130,11 @@ def build_paths(nodes: list[dict[str, Any]]) -> dict[str, str]:
             seen.add(current["id"])
             parts.append(str(current["title"]))
             current = by_id.get(current.get("parent_id"))
-        paths[node["id"]] = " / ".join(reversed(parts))
+        path = " / ".join(reversed(parts))
+        book_title = str(node.get("book_title") or "").strip()
+        if book_title:
+            path = f"{book_title} / {path}"
+        paths[node["id"]] = path
     return paths
 
 
@@ -300,6 +304,8 @@ def search_content(
                 "reasons": reasons or ["章节结构"],
                 "nodeId": node["id"],
                 "assetId": associated["id"] if associated else None,
+                "bookId": node.get("book_id"),
+                "bookTitle": node.get("book_title"),
             }
         )
 
@@ -335,6 +341,8 @@ def search_content(
                 "reasons": reasons or ["文本命中"],
                 "nodeId": asset.get("node_id"),
                 "assetId": asset["id"],
+                "bookId": asset.get("book_id"),
+                "bookTitle": asset.get("book_title"),
             }
         )
 

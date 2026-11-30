@@ -75,9 +75,10 @@ python -m server.eval --judge offline     # 不需要密钥
 
 ## 当前实现
 
-- SQLite 四张表：`assets`、`nodes`、`edges`、`revisions`。
+- SQLite 五张表：`assets`、`nodes`、`edges`、`revisions`、`books`。
 - 上传原图只写本机 `server/data/uploads/`，不上传外部服务。
 - 内置高数样张提供固定分区结果；任意上传图片进入 `manual_required`，等待人工补文字。
+- 教材扉页：书名 / 作者 / 出版社 / 版次 / ISBN + 扉页照片（离线转人工核对）；章节通过 `book_id` 关联，挂章节时小节一起跟随，检索支持按教材过滤。
 - 候选路：字符二元组余弦、字面相似度、LaTeX 符号交集。
 - 阈值：`≥0.80` 自动执行，`0.55–0.80` 标黄待确认，`<0.55` 进入未归类箱。
 - 单条修正、批量确认、节点改挂和编辑均写入 `revisions`。
