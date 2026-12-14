@@ -7,11 +7,10 @@
   <meta name="description" content="LOOM 脉络：把课堂板书持续织成一张可维护、可修正的知识网。">
   <title>LOOM · 脉络</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%231f2926'/%3E%3Cpath d='M8 10l16 3M8 16l16-3M8 22l16 3' stroke='%23f3efe5' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=20261213c">
 </head>
 <body>
-  <div class="ambient ambient-a"></div>
-  <div class="ambient ambient-b"></div>
+  <a class="skip-link" href="#mainContent">跳到主要内容</a>
 
   <header class="topbar">
     <button class="brand" id="brandButton" type="button" aria-label="返回整理台">
@@ -25,20 +24,20 @@
     </button>
 
     <nav class="main-tabs" aria-label="主要视图">
-      <button class="tab active" type="button" data-view="workspace">整理台</button>
+      <button class="tab active" type="button" data-view="workspace" aria-current="page">整理台</button>
       <button class="tab" type="button" data-view="books">教材</button>
       <button class="tab" type="button" data-view="graph">关系图</button>
       <button class="tab" type="button" data-view="revisions">修订</button>
     </nav>
 
     <div class="top-actions">
-      <form class="search-box" id="searchForm">
+      <form class="search-box" id="searchForm" role="search" aria-label="知识检索">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="11" cy="11" r="6.5"></circle>
           <path d="m16 16 4.2 4.2"></path>
         </svg>
-        <input id="searchInput" type="search" maxlength="80" autocomplete="off" placeholder="搜语义、公式或章节">
-        <kbd>↵</kbd>
+        <input id="searchInput" type="search" maxlength="80" autocomplete="off" aria-label="搜索知识点、公式或章节" placeholder="搜知识点、公式或章节">
+        <button class="search-submit" type="submit" aria-label="开始搜索">↵</button>
       </form>
       <span class="mode-pill" id="modePill">
         <span class="mode-dot"></span>
@@ -58,23 +57,22 @@
         </svg>
         <span class="badge" id="pendingBadge" hidden>0</span>
       </button>
-      <label class="primary-button compact" for="fileInput">
-        拍一张
-        <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-      </label>
+      <button class="primary-button compact" id="uploadButton" type="button">上传板书</button>
+      <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
     </div>
   </header>
 
   <div class="app-shell">
-    <aside class="tree-rail">
+    <aside class="tree-rail" id="treeRail" aria-label="课程知识树">
       <div class="rail-heading">
         <div>
           <span class="eyebrow">KNOWLEDGE TREE</span>
           <h2>知识树</h2>
         </div>
         <span class="count-chip" id="nodeCount">0 节点</span>
+        <button class="quiet-button tree-mobile-toggle" id="mobileTreeToggle" type="button" aria-expanded="false" aria-controls="treeContents">展开目录</button>
       </div>
-      <div class="tree-scroll">
+      <div class="tree-scroll" id="treeContents">
         <div id="tree" class="tree" aria-label="知识树"></div>
         <div id="treeSkeleton" class="tree-skeleton" aria-hidden="true">
           <i></i><i></i><i></i><i></i><i></i>
@@ -92,19 +90,22 @@
       </div>
     </aside>
 
-    <main class="workbench">
+    <main class="workbench" id="mainContent" tabindex="-1">
+      <div id="connectionNotice" class="connection-notice" role="alert" hidden>
+        <div><strong>暂时无法加载整理台</strong><p>请确认本地服务已启动，再重试加载。已输入的内容会保留在页面中。</p></div>
+        <button id="retryBootstrapButton" class="secondary-button" type="button">重新加载</button>
+      </div>
       <section id="welcomeView" class="view-section welcome-view">
         <div class="hero-copy">
           <span class="eyebrow">NOTES THAT GROW</span>
           <h1>不是存下来，<br><em>是长出来。</em></h1>
           <p>把新板书放进来。LOOM 会先回答一个问题：<strong>它该长在哪？</strong>有把握就说明理由，没把握就先等待。</p>
           <div class="hero-actions">
-            <label class="primary-button" for="heroFileInput">
-              上传一张板书
-              <input id="heroFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-            </label>
+            <button class="primary-button" id="heroUploadButton" type="button">上传一张板书</button>
+            <input id="heroFileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
             <button class="text-button" type="button" id="openFirstSample">先看一个完整示例 <span>→</span></button>
           </div>
+          <p class="upload-hint">支持 JPG、PNG、WebP，最大 8 MB。当前上传保留原图，由你补充文字；也可以先体验下方样张。</p>
         </div>
 
         <div class="sample-section">
@@ -207,14 +208,14 @@
               <span>登记教材</span>
               <span>扉页照片只存本机</span>
             </div>
-            <label class="book-capture" for="bookTitlePageInput">
+            <button class="book-capture" id="bookCaptureButton" type="button" aria-label="选择教材扉页照片">
               <img id="bookPreview" alt="扉页预览" hidden>
               <span class="book-capture-empty" id="bookCaptureEmpty">
                 <strong>拍一张扉页</strong>
                 <small>书名 · 作者 · 出版社 · 版次 · ISBN</small>
               </span>
-              <input id="bookTitlePageInput" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" hidden>
-            </label>
+            </button>
+            <input id="bookTitlePageInput" type="file" accept="image/png,image/jpeg,image/webp" capture="environment" hidden>
             <div class="book-form-fields">
               <label class="field">
                 <span>书名 <small>必填</small></span>
@@ -265,7 +266,7 @@
           </div>
         </div>
         <div class="graph-card">
-          <div id="graphCanvas" class="graph-canvas"></div>
+          <div id="graphCanvas" class="graph-canvas" aria-label="知识关系图"></div>
         </div>
       </section>
 
@@ -282,7 +283,7 @@
             <circle cx="11" cy="11" r="6.5"></circle>
             <path d="m16 16 4.2 4.2"></path>
           </svg>
-          <input id="searchPageInput" type="search" maxlength="80" placeholder="试试「洛必达」「ε-δ」或「无穷级数」">
+          <input id="searchPageInput" type="search" maxlength="80" aria-label="检索知识点、公式或章节" placeholder="试试「洛必达」「ε-δ」或「无穷级数」">
           <select id="searchBookFilter" class="search-book-filter" aria-label="按教材筛选">
             <option value="">全部教材</option>
           </select>
@@ -418,13 +419,13 @@
     </section>
   </div>
 
-  <div id="loadingOverlay" class="loading-overlay" hidden>
+  <div id="loadingOverlay" class="loading-overlay" role="status" aria-live="polite" hidden>
     <div class="loom-loader"><span></span><span></span><span></span></div>
     <strong id="loadingText">正在把这张板书接进知识网…</strong>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/static/app.js"></script>
+  <script type="module" src="/static/app.js?v=20261213c"></script>
 </body>
 </html>

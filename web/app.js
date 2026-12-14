@@ -17,6 +17,14 @@ const state = {
   graph: null,
   currentView: "workspace",
   toastTimer: null,
+  busy: false,
+  loadingDepth: 0,
+  disabledControls: [],
+  loadingFocus: null,
+  modalReturnFocus: null,
+  editorAssetId: null,
+  editorSnapshot: null,
+  searchRequestId: 0,
 };
 
 const relationshipLabels = {
@@ -82,7 +90,12 @@ async function api(path, options = {}) {
     };
     config.body = JSON.stringify(config.body);
   }
-  const response = await fetch(path, config);
+  let response;
+  try {
+    response = await fetch(path, config);
+  } catch (error) {
+    throw new Error("暂时无法连接服务，请检查网络后重试。");
+  }
   if (!response.ok) {
     let detail = `请求失败（${response.status}）`;
     try {
@@ -109,14 +122,65 @@ function showToast(message, tone = "normal") {
 }
 
 function showLoading(message = "正在把这张板书接进知识网…") {
+  if (state.loadingDepth === 0) {
+    state.busy = true;
+    state.loadingFocus = document.activeElement;
+    state.disabledControls = $$("button:enabled, input:enabled, textarea:enabled, select:enabled");
+    state.disabledControls.forEach((control) => { control.disabled = true; });
+  }
+  state.loadingDepth += 1;
   $("#loadingText").textContent = message;
   $("#loadingOverlay").hidden = false;
   $(".paper-card")?.classList.add("scanning");
 }
 
 function hideLoading() {
+  if (state.loadingDepth === 0) return;
+  state.loadingDepth -= 1;
+  if (state.loadingDepth > 0) return;
+  state.busy = false;
+  state.disabledControls.forEach((control) => { control.disabled = false; });
+  state.disabledControls = [];
   $("#loadingOverlay").hidden = true;
   $(".paper-card")?.classList.remove("scanning");
+  const focusTarget = state.loadingFocus?.getClientRects().length
+    ? state.loadingFocus
+    : state.modalReturnFocus;
+  if (state.modalReturnFocus && $("#pendingModal").hidden) {
+    restoreModalFocus();
+  } else if (focusTarget?.isConnected && focusTarget.getClientRects().length) {
+    focusTarget.focus();
+  }
+  state.loadingFocus = null;
+}
+
+function setTreeOpen(open) {
+  $("#treeRail")?.classList.toggle("tree-open", open);
+  const toggle = $("#mobileTreeToggle");
+  toggle?.setAttribute("aria-expanded", String(open));
+  if (toggle) toggle.textContent = open ? "收起目录" : "展开目录";
+}
+
+function hasUnsavedEdits() {
+  return Boolean(
+    state.selectedAssetId &&
+    state.editorAssetId === state.selectedAssetId &&
+    state.editorSnapshot &&
+    JSON.stringify(editorPayload()) !== JSON.stringify(state.editorSnapshot),
+  );
+}
+
+function confirmDiscardEdits() {
+  if (!hasUnsavedEdits()) return true;
+  if (!window.confirm("当前素材有未保存的修改。确定离开并丢弃这些修改吗？")) return false;
+  renderReview();
+  return true;
+}
+
+function restoreModalFocus() {
+  const target = state.modalReturnFocus;
+  state.modalReturnFocus = null;
+  if (target?.isConnected && target.getClientRects().length && !target.disabled) target.focus();
 }
 
 function applyBootstrap(data) {
@@ -143,12 +207,17 @@ async function loadBootstrap() {
   renderPending();
   renderBooks();
   if (!state.suggestion) renderContext();
+  $("#connectionNotice").hidden = true;
 }
 
 function setView(view) {
+  if (view !== state.currentView && view !== "workspace" && !confirmDiscardEdits()) return false;
   state.currentView = view;
   $$(".tab").forEach((tab) => {
-    tab.classList.toggle("active", tab.dataset.view === view);
+    const active = tab.dataset.view === view;
+    tab.classList.toggle("active", active);
+    if (active) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
   });
   $("#welcomeView").hidden = true;
   $("#reviewView").hidden = true;
@@ -368,6 +437,7 @@ function renderTree() {
               type="button"
               data-node-id="${escapeHtml(node.id)}"
               data-type="${escapeHtml(node.node_type)}"
+              ${hasChildren ? `aria-expanded="${isOpen}"` : ""}
               data-depth="${depth}"
               style="--depth:${depth}"
               draggable="${node.node_type !== "course"}"
@@ -409,8 +479,13 @@ function selectAsset(assetId) {
   const asset = findAsset(assetId);
   if (!asset) {
     showToast("没有找到这张素材", "error");
-    return;
+    return false;
   }
+  if (state.selectedAssetId === asset.id && hasUnsavedEdits()) {
+    showToast("请先保存这张素材的修改，再重新打开它", "error");
+    return false;
+  }
+  if (state.selectedAssetId !== asset.id && !confirmDiscardEdits()) return false;
   state.selectedAssetId = asset.id;
   state.selectedNodeId = asset.node_id;
   state.chosenRelation = null;
@@ -430,6 +505,7 @@ function selectAsset(assetId) {
   renderTree();
   renderContext();
   setView("workspace");
+  return true;
 }
 
 function renderReview() {
@@ -451,6 +527,8 @@ function renderReview() {
   $("#summaryInput").value = asset.summary || "";
   $("#textInput").value = asset.recognized_text || "";
   $("#latexInput").value = asset.latex || "";
+  state.editorAssetId = asset.id;
+  state.editorSnapshot = editorPayload();
   $("#manualNotice").hidden = asset.status !== "manual_required";
   $("#regionStrip").innerHTML = (asset.regions || [])
     .map(
@@ -610,6 +688,8 @@ async function saveCurrentContent(showMessage = true) {
   });
   const index = state.assets.findIndex((item) => item.id === asset.id);
   if (index >= 0) state.assets[index] = response;
+  state.editorAssetId = asset.id;
+  state.editorSnapshot = payload;
   if (showMessage) showToast("文字与公式已保存");
   return response;
 }
@@ -629,6 +709,8 @@ async function runAlignment(showOverlay = true) {
     });
     const index = state.assets.findIndex((item) => item.id === asset.id);
     if (index >= 0) state.assets[index] = updated;
+    state.editorAssetId = asset.id;
+    state.editorSnapshot = payload;
     const result = await api(`/api/assets/${asset.id}/align`, { method: "POST" });
     state.suggestion = result.suggestion;
     state.suggestionShownAt = Date.now();
@@ -651,11 +733,18 @@ async function runAlignment(showOverlay = true) {
   } catch (error) {
     showToast(error.message, "error");
   } finally {
-    hideLoading();
+    if (showOverlay) hideLoading();
   }
 }
 
 async function loadSample(sampleId) {
+  if (state.busy) return;
+  const existing = state.assets.find((item) => item.sample_id === sampleId);
+  if (existing?.id === state.selectedAssetId && hasUnsavedEdits()) {
+    showToast("请先保存这张素材的修改，再重新打开它", "error");
+    return;
+  }
+  if (state.selectedAssetId !== existing?.id && !confirmDiscardEdits()) return;
   try {
     showLoading("正在读取匿名样张与版面分区…");
     let asset = state.assets.find((item) => item.sample_id === sampleId);
@@ -667,19 +756,16 @@ async function loadSample(sampleId) {
       asset = findAsset(asset.id) || asset;
     }
     selectAsset(asset.id);
-    if (!asset.suggested_relation) {
-      await runAlignment(true);
-    } else {
-      hideLoading();
-    }
+    if (!asset.suggested_relation) await runAlignment(false);
   } catch (error) {
-    hideLoading();
     showToast(error.message, "error");
+  } finally {
+    hideLoading();
   }
 }
 
 async function uploadFile(file) {
-  if (!file) return;
+  if (!file || state.busy || (hasUnsavedEdits() && !confirmDiscardEdits())) return;
   try {
     showLoading("正在保留原图，并准备离线人工确认…");
     const body = new FormData();
@@ -714,6 +800,7 @@ async function submitDecision(event) {
   }
   try {
     showLoading("正在记录你的决定…");
+    if (hasUnsavedEdits()) await saveCurrentContent(false);
     const result = await api(`/api/assets/${asset.id}/decision`, {
       method: "POST",
       body: {
@@ -757,10 +844,12 @@ async function moveNode(sourceId, targetId) {
 }
 
 function openPendingModal() {
+  if (state.busy) return;
   if (!state.pending.length) {
     showToast("未归类箱还是空的");
     return;
   }
+  state.modalReturnFocus = document.activeElement;
   $("#pendingModal").hidden = false;
   $("#pendingModalList").innerHTML = state.pending
     .map(
@@ -777,10 +866,13 @@ function openPendingModal() {
     )
     .join("");
   renderBatchTargets();
+  ($("#pendingModalList input") || $("#closePendingModal")).focus();
 }
 
 function closePendingModal() {
+  if ($("#pendingModal").hidden) return;
   $("#pendingModal").hidden = true;
+  if (!state.busy) restoreModalFocus();
 }
 
 function renderBatchTargets() {
@@ -813,6 +905,7 @@ async function submitBatchDecision(event) {
   }
   try {
     showLoading("正在把这一组内容一次归位…");
+    if (hasUnsavedEdits()) await saveCurrentContent(false);
     await api("/api/pending/batch-decision", {
       method: "POST",
       body: {
@@ -837,6 +930,7 @@ async function submitBatchDecision(event) {
 }
 
 async function search(query) {
+  const requestId = ++state.searchRequestId;
   const clean = query.trim();
   if (!clean) {
     $("#searchResults").innerHTML = `
@@ -849,15 +943,20 @@ async function search(query) {
     return;
   }
   try {
-    setView("search");
+    if (setView("search") === false) return;
     $("#searchInput").value = clean;
     $("#searchPageInput").value = clean;
     const bookId = $("#searchBookFilter")?.value || "";
     const suffix = bookId ? `&book_id=${encodeURIComponent(bookId)}` : "";
     const result = await api(`/api/search?q=${encodeURIComponent(clean)}${suffix}`);
+    if (
+      requestId !== state.searchRequestId ||
+      clean !== $("#searchInput").value.trim() ||
+      clean !== $("#searchPageInput").value.trim()
+    ) return;
     renderSearchResults(result.query, result.results, bookId);
   } catch (error) {
-    showToast(error.message, "error");
+    if (requestId === state.searchRequestId) showToast(error.message, "error");
   }
 }
 
@@ -876,7 +975,7 @@ function renderSearchResults(query, results, bookId = "") {
   container.innerHTML = results
     .map(
       (result, index) => `
-        <article class="result-row" data-result-asset="${escapeHtml(result.assetId || "")}" data-result-node="${escapeHtml(result.nodeId || "")}">
+        <button class="result-row" type="button" data-result-asset="${escapeHtml(result.assetId || "")}" data-result-node="${escapeHtml(result.nodeId || "")}" aria-label="打开：${escapeHtml(result.title)}，${escapeHtml(result.path || "未归类")}">
           <span class="result-index">0${index + 1}</span>
           <div class="result-copy">
             <strong>${escapeHtml(result.title)}</strong>
@@ -887,7 +986,7 @@ function renderSearchResults(query, results, bookId = "") {
             </div>
           </div>
           <span class="result-score">${formatPercent(result.score)}<small>${result.type === "asset" ? "原文命中" : "节点相关"}</small></span>
-        </article>
+        </button>
       `,
     )
     .join("");
@@ -895,13 +994,12 @@ function renderSearchResults(query, results, bookId = "") {
 
 async function openSearchResult(assetId, nodeId) {
   if (assetId) {
-    state.suggestion = null;
     selectAsset(assetId);
     return;
   }
+  if (setView("graph") === false) return;
   state.selectedNodeId = nodeId;
   renderTree();
-  setView("graph");
   showToast(`「${nodeTitle(nodeId)}」目前还没有关联素材，可在关系图里查看位置`);
 }
 
@@ -997,7 +1095,7 @@ function renderGraph(graph) {
       const label = truncate(node.title, node.node_type === "chapter" ? 13 : 12);
       const active = node.id === state.selectedNodeId ? " active" : "";
       return `
-        <g class="graph-node ${escapeHtml(node.node_type)}${active}" data-graph-node="${escapeHtml(node.id)}" transform="translate(${position.x - boxWidth / 2} ${position.y - 18})">
+        <g class="graph-node ${escapeHtml(node.node_type)}${active}" data-graph-node="${escapeHtml(node.id)}" transform="translate(${position.x - boxWidth / 2} ${position.y - 18})" role="button" tabindex="0" aria-label="${escapeHtml(node.path || node.title)}">
           <rect width="${boxWidth}" height="36"></rect>
           <text x="${boxWidth / 2}" y="22">${escapeHtml(label)}</text>
           <title>${escapeHtml(node.path || node.title)}</title>
@@ -1007,7 +1105,7 @@ function renderGraph(graph) {
     .join("");
 
   $("#graphCanvas").innerHTML = `
-    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="LOOM 知识关系图">
+    <svg viewBox="0 0 ${width} ${height}" role="group" aria-label="LOOM 知识关系图">
       <g>${parentPaths}${crossPaths}</g>
       <g>${nodeMarkup}</g>
     </svg>
@@ -1017,11 +1115,12 @@ function renderGraph(graph) {
 async function openGraphNode(nodeId) {
   const asset = state.assets.find((item) => item.node_id === nodeId);
   if (asset) {
-    state.suggestion = null;
     selectAsset(asset.id);
   } else {
     state.selectedNodeId = nodeId;
-    renderGraph(state.graph);
+    $$("#graphCanvas [data-graph-node]").forEach((node) => {
+      node.classList.toggle("active", node.dataset.graphNode === nodeId);
+    });
     showToast(`「${nodeTitle(nodeId)}」暂无已关联素材`);
   }
 }
@@ -1084,6 +1183,7 @@ function bindEvents() {
   });
 
   $("#brandButton").addEventListener("click", () => {
+    if (!confirmDiscardEdits()) return;
     state.selectedAssetId = null;
     state.selectedNodeId = null;
     state.suggestion = null;
@@ -1100,8 +1200,25 @@ function bindEvents() {
     if (state.samples[0]) loadSample(state.samples[0].id);
   });
 
+  for (const [buttonId, inputId] of [
+    ["uploadButton", "fileInput"],
+    ["heroUploadButton", "heroFileInput"],
+    ["bookCaptureButton", "bookTitlePageInput"],
+  ]) {
+    $(`#${buttonId}`).addEventListener("click", () => {
+      if (!state.busy) $(`#${inputId}`).click();
+    });
+  }
+  $("#mobileTreeToggle").addEventListener("click", () => {
+    setTreeOpen($("#mobileTreeToggle").getAttribute("aria-expanded") !== "true");
+  });
+
   for (const input of [$("#fileInput"), $("#heroFileInput")]) {
-    input.addEventListener("change", () => uploadFile(input.files?.[0]));
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      input.value = "";
+      uploadFile(file);
+    });
   }
 
   $("#saveContentButton").addEventListener("click", async () => {
@@ -1132,13 +1249,43 @@ function bindEvents() {
     if (!button) return;
     const linked = state.assets.find((asset) => asset.node_id === button.dataset.nodeId);
     if (linked) {
-      state.suggestion = null;
-      selectAsset(linked.id);
+      if (selectAsset(linked.id)) setTreeOpen(false);
     } else {
       state.selectedNodeId = button.dataset.nodeId;
       renderTree();
+      setTreeOpen(false);
       showToast(`「${nodeTitle(button.dataset.nodeId)}」还没有关联素材`);
     }
+  });
+
+  $("#tree").addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const button = event.target.closest("[data-node-id]");
+    const node = state.nodes.find((item) => item.id === button?.dataset.nodeId);
+    if (!node) return;
+    const children = nodesByParent().get(node.id) || [];
+    let focusId = node.id;
+    let changed = false;
+    if (event.key === "ArrowRight") {
+      if (children.length && !state.expanded.has(node.id)) {
+        state.expanded.add(node.id);
+        changed = true;
+      } else if (children.length) {
+        focusId = children[0].id;
+      } else {
+        return;
+      }
+    } else if (state.expanded.has(node.id)) {
+      state.expanded.delete(node.id);
+      changed = true;
+    } else if (node.parent_id) {
+      focusId = node.parent_id;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    if (changed) renderTree();
+    $$("#tree [data-node-id]").find((item) => item.dataset.nodeId === focusId)?.focus();
   });
 
   let draggedNodeId = null;
@@ -1208,6 +1355,20 @@ function bindEvents() {
   $("#batchRelation").addEventListener("change", renderBatchTargets);
   $("#batchForm").addEventListener("submit", submitBatchDecision);
 
+  $("#retryBootstrapButton").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await loadBootstrap();
+      renderContext();
+      showToast("整理台已重新连接");
+    } catch (error) {
+      showToast(error.message, "error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   $("#bookForm").addEventListener("submit", createBook);
   $("#mobileBooksButton").addEventListener("click", () => setView("books"));
   $("#bookTitlePageInput").addEventListener("change", (event) => {
@@ -1250,6 +1411,7 @@ function bindEvents() {
   $("#searchPageInput").addEventListener("keydown", (event) => {
     if (event.key === "Enter") search(event.currentTarget.value);
   });
+  $("#searchBookFilter").addEventListener("change", () => search($("#searchPageInput").value));
   $("#searchResults").addEventListener("click", (event) => {
     const row = event.target.closest("[data-result-asset]");
     if (!row) return;
@@ -1260,13 +1422,61 @@ function bindEvents() {
     const node = event.target.closest("[data-graph-node]");
     if (node) openGraphNode(node.dataset.graphNode);
   });
+  $("#graphCanvas").addEventListener("keydown", (event) => {
+    const node = event.target.closest("[data-graph-node]");
+    if (!node || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    openGraphNode(node.dataset.graphNode);
+  });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !$("#pendingModal").hidden) closePendingModal();
+    if (state.busy) {
+      if (event.key === "Tab") event.preventDefault();
+      return;
+    }
+    const modal = $("#pendingModal");
+    if (!modal.hidden) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closePendingModal();
+      } else if (event.key === "Tab") {
+        const controls = $$("button:enabled, input:enabled, select:enabled, textarea:enabled", modal)
+          .filter((control) => control.getClientRects().length);
+        const first = controls[0];
+        const last = controls.at(-1);
+        if (!first) {
+          event.preventDefault();
+        } else if (!modal.contains(document.activeElement) || (event.shiftKey && document.activeElement === first)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
-      $("#searchInput").focus();
+      if (!$("#searchInput").getClientRects().length) {
+        if (setView("search") === false) return;
+        $("#searchPageInput").focus();
+      } else {
+        $("#searchInput").focus();
+      }
     }
+  });
+  document.addEventListener("focusin", (event) => {
+    const modal = $("#pendingModal");
+    if (!state.busy && !modal.hidden && !modal.contains(event.target)) {
+      $("#closePendingModal").focus();
+    }
+  });
+
+  window.addEventListener("beforeunload", (event) => {
+    if (!hasUnsavedEdits()) return;
+    event.preventDefault();
+    event.returnValue = "";
   });
 
   document.addEventListener("dragover", (event) => {
@@ -1287,6 +1497,7 @@ async function init() {
   } catch (error) {
     $("#treeSkeleton").hidden = true;
     $("#tree").innerHTML = `<div class="empty-state"><strong>服务暂时不可用</strong><p>${escapeHtml(error.message)}</p></div>`;
+    $("#connectionNotice").hidden = false;
     showToast(error.message, "error");
   }
 }
